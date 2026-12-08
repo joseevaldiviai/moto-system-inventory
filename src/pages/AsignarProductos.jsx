@@ -13,7 +13,49 @@ const PRODUCT_TABS = [
   { id: 'repuestos', label: 'Repuestos' },
 ]
 
-const ASSIGNMENT_GRID_PREFS_KEY = 'assignment:grid:detail-columns'
+const GROUP_FIELD_BY_COLUMN = (currentTab) => {
+  if (currentTab === 'motos' || currentTab === 'motos_e') {
+    return {
+      marca: 'marca',
+      tipo: 'tipo',
+      ano: 'ano',
+      color: 'color',
+      chasis: 'chasis',
+      cilindrada: 'cilindrada',
+      motor: 'motor',
+      costo: 'costo',
+      fecha_recepcion: 'fecha_recepcion',
+      ...(currentTab === 'motos_e' ? { potencia: 'potencia', tipo_bateria: 'tipo_bateria', bateria: 'bateria' } : {}),
+      punto_venta: 'punto_venta',
+    }
+  }
+  return {
+    marca: 'marca',
+    producto: 'producto',
+    tipo: 'tipo',
+    color: 'color',
+    talla: 'talla',
+    precio: 'precio',
+    fecha_recepcion: 'fecha_recepcion',
+    punto_venta: 'punto_venta',
+  }
+}
+
+const SIMPLE_GROUP_COLUMNS = {
+  motos: ['marca', 'tipo', 'costo', 'cilindrada', 'punto_venta'],
+  motos_e: ['marca', 'tipo', 'costo', 'cilindrada', 'potencia', 'tipo_bateria', 'bateria', 'punto_venta'],
+  accesorios: ['marca', 'producto', 'tipo', 'talla', 'precio', 'punto_venta'],
+  repuestos: ['marca', 'producto', 'tipo', 'precio', 'punto_venta'],
+}
+
+const FILTER_DEFAULT_EXCLUDED = {
+  motos: ['chasis', 'motor'],
+  motos_e: ['chasis', 'motor'],
+  accesorios: [],
+  repuestos: [],
+}
+
+const ASSIGNMENT_GRID_PREFS_KEY = 'assignment:grid:detail-columns:v2'
 
 const loadGridPrefs = () => {
   if (typeof window === 'undefined') return {}
@@ -157,6 +199,55 @@ export default function AsignarProductos() {
   const activeDetailColumnIds = storedDetailColumnIds.length
     ? defaultDetailColumnIds.filter((id) => storedDetailColumnIds.includes(id) || id === 'acciones')
     : defaultDetailColumnIds
+
+  const normalizeGroupValue = (value) => String(value ?? '').trim().toLocaleLowerCase('es')
+  const buildGroupKey = (item, groupColumns) => groupColumns
+    .map((columnId) => {
+      if (columnId === 'punto_venta') {
+        return normalizeGroupValue(item?.punto_venta_id ?? item?.punto_venta_nombre)
+      }
+      return normalizeGroupValue(item?.[GROUP_FIELD_BY_COLUMN(tab)[columnId]])
+    })
+    .join('||')
+
+  const groupInventoryRows = (rows, groupColumns) => {
+    const grouped = new Map()
+    for (const row of rows) {
+      const key = buildGroupKey(row, groupColumns)
+      const existing = grouped.get(key)
+      if (existing) {
+        for (const columnId of Object.keys(GROUP_FIELD_BY_COLUMN(tab))) {
+          if (groupColumns.includes(columnId)) continue
+          const field = GROUP_FIELD_BY_COLUMN(tab)[columnId]
+          if (field === 'punto_venta' || existing[field] === 'Varios') continue
+          if (normalizeGroupValue(existing[field]) !== normalizeGroupValue(row?.[field])) {
+            existing[field] = 'Varios'
+          }
+        }
+        existing.cantidad_libre += Number(row?.cantidad_libre || 0)
+        existing.cantidad_reservada += Number(row?.cantidad_reservada || 0)
+        existing.cantidad_vendida += Number(row?.cantidad_vendida || 0)
+        existing.sourceIds.push(row.id)
+        continue
+      }
+      grouped.set(key, {
+        ...row,
+        groupKey: key,
+        sourceIds: [row.id],
+        cantidad_libre: Number(row?.cantidad_libre || 0),
+        cantidad_reservada: Number(row?.cantidad_reservada || 0),
+        cantidad_vendida: Number(row?.cantidad_vendida || 0),
+      })
+    }
+    return [...grouped.values()]
+  }
+
+  const mainGroupColumns = activeDetailColumnIds.filter((columnId) => columnId !== 'acciones' && GROUP_FIELD_BY_COLUMN(tab)[columnId])
+  const simpleGroupColumns = SIMPLE_GROUP_COLUMNS[tab] || []
+
+  const groupedSimpleResults = groupInventoryRows(results || [], simpleGroupColumns)
+  const groupedDetailedResults = groupInventoryRows(results || [], mainGroupColumns)
+  const displayedResults = detailedView ? groupedDetailedResults : groupedSimpleResults
 
   const buildProductLabel = (product) => {
     const parts = [
@@ -755,13 +846,13 @@ export default function AsignarProductos() {
             <ProductGridTable
               columns={resultGridColumns}
               visibleColumnIds={activeDetailColumnIds}
-              rows={results || []}
+              rows={displayedResults}
               emptyText="Sin resultados."
             />
           ) : (
             <div className="list-scroll" style={{ maxHeight: 520 }}>
-              {(results || []).map((p) => (
-                <div key={p.id} style={{ borderTop: '1px solid var(--divider)', padding: '10px 0', fontSize: 12 }}>
+              {displayedResults.map((p) => (
+                <div key={p.groupKey || p.id} style={{ borderTop: '1px solid var(--divider)', padding: '10px 0', fontSize: 12 }}>
                   <div style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
                     <div style={{ minWidth: 220 }}>
                       <div style={{ color: 'var(--text-strong)' }}>
@@ -779,7 +870,7 @@ export default function AsignarProductos() {
                   </div>
                 </div>
               ))}
-              {(results || []).length === 0 && (
+              {displayedResults.length === 0 && (
                 <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>Sin resultados.</div>
               )}
             </div>

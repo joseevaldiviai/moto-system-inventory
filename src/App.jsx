@@ -102,10 +102,10 @@ export default function App() {
         <Route path="/" element={<PrivateRoute><Layout /></PrivateRoute>}>
           <Route index element={<HomeRoute />} />
           <Route path="inventario" element={<RoleRoute allowedRoles={['SUPERVISOR', 'VENDEDOR']}><Inventario /></RoleRoute>} />
-          <Route path="asignar-productos" element={<RoleRoute allowedRoles={['SUPERVISOR', 'VENDEDOR']}><AsignarProductos /></RoleRoute>} />
+          <Route path="asignar-productos" element={<RoleRoute allowedRoles={['SUPERVISOR', 'VENDEDOR', 'CAJERO']}><AsignarProductos /></RoleRoute>} />
           <Route path="proformas"  element={<RoleRoute allowedRoles={['SUPERVISOR', 'VENDEDOR', 'CAJERO']}><Proformas /></RoleRoute>} />
           <Route path="ventas"     element={<RoleRoute allowedRoles={['SUPERVISOR', 'VENDEDOR', 'CAJERO']}><Ventas /></RoleRoute>} />
-          <Route path="reportes"   element={<RoleRoute allowedRoles={['SUPERVISOR', 'VENDEDOR', 'CAJERO']}><Reportes /></RoleRoute>} />
+          <Route path="reportes"   element={<RoleRoute allowedRoles={['SUPERVISOR', 'VENDEDOR']}><Reportes /></RoleRoute>} />
           <Route path="manual"     element={<RoleRoute allowedRoles={['SUPERVISOR', 'VENDEDOR']}><Manual /></RoleRoute>} />
           <Route path="perfil"     element={<Perfil />} />
           <Route path="usuarios"   element={<SupervisorRoute><Usuarios /></SupervisorRoute>} />

@@ -7,7 +7,49 @@ import ProductGridTable from '../components/ProductGridTable'
 import ColumnPickerModal from '../components/ColumnPickerModal'
 import { getProductGridColumns } from '../lib/productGridColumns'
 
-const LOCATION_GRID_PREFS_KEY = 'inventory:location-grid:detail-columns'
+const GROUP_FIELD_BY_COLUMN = (currentTab) => {
+  if (currentTab === 'motos' || currentTab === 'motos_e') {
+    return {
+      marca: 'marca',
+      tipo: 'tipo',
+      ano: 'ano',
+      color: 'color',
+      chasis: 'chasis',
+      cilindrada: 'cilindrada',
+      motor: 'motor',
+      costo: 'costo',
+      fecha_recepcion: 'fecha_recepcion',
+      ...(currentTab === 'motos_e' ? { potencia: 'potencia', tipo_bateria: 'tipo_bateria', bateria: 'bateria' } : {}),
+      punto_venta: 'punto_venta',
+    }
+  }
+  return {
+    marca: 'marca',
+    producto: 'producto',
+    tipo: 'tipo',
+    color: 'color',
+    talla: 'talla',
+    precio: 'precio',
+    fecha_recepcion: 'fecha_recepcion',
+    punto_venta: 'punto_venta',
+  }
+}
+
+const SIMPLE_GROUP_COLUMNS = {
+  motos: ['marca', 'tipo', 'costo', 'cilindrada', 'punto_venta'],
+  motos_e: ['marca', 'tipo', 'costo', 'cilindrada', 'potencia', 'tipo_bateria', 'bateria', 'punto_venta'],
+  accesorios: ['marca', 'producto', 'tipo', 'talla', 'precio', 'punto_venta'],
+  repuestos: ['marca', 'producto', 'tipo', 'precio', 'punto_venta'],
+}
+
+const FILTER_DEFAULT_EXCLUDED = {
+  motos: ['chasis', 'motor'],
+  motos_e: ['chasis', 'motor'],
+  accesorios: [],
+  repuestos: [],
+}
+
+const LOCATION_GRID_PREFS_KEY = 'inventory:location-grid:detail-columns:v2'
 
 const loadGridPrefs = () => {
   if (typeof window === 'undefined') return {}
@@ -51,46 +93,37 @@ export default function UbicacionInventario() {
     { id: 'repuestos', label: 'Repuestos' },
   ]
   const formatBs = (n) => `Bs ${Number(n || 0).toLocaleString('es-BO', { maximumFractionDigits: 2 })}`
-  const getModelLabel = (item) => item?.tipo || item?.ano || '-'
+  const getPrimaryLabel = (item) => item?.tipo || item?.ano || '-'
   const getProductLabel = (item) => item?.producto || '-'
+  const getCylinderLabel = (item) => item?.cilindrada || '-'
   const getSizeLabel = (item) => item?.talla || '-'
+  const getItemName = (item) => `${item?.marca || ''} ${item?.producto || ''} ${getPrimaryLabel(item)} ${getCylinderLabel(item)}`.trim()
   const normalizeGroupValue = (value) => String(value ?? '').trim().toLocaleLowerCase('es')
-  const isAccessoryRow = (item) => Object.prototype.hasOwnProperty.call(item ?? {}, 'precio') && Object.prototype.hasOwnProperty.call(item ?? {}, 'color')
   const showSizeForTab = tab === 'accesorios'
-  const isMotoTab = tab === 'motos' || tab === 'motos_e'
-  const getItemName = (item) => `${item?.marca || ''} ${item?.producto || ''} ${getModelLabel(item)} ${isAccessoryRow(item) ? getSizeLabel(item) : ''}`.trim()
-  const buildGroupKey = (item) => {
-    if (isMotoTab) {
-      return [
-        normalizeGroupValue(item?.marca),
-        normalizeGroupValue(item?.tipo),
-        normalizeGroupValue(item?.costo ?? item?.precio),
-        normalizeGroupValue(item?.cilindrada),
-        tab === 'motos_e' ? normalizeGroupValue(item?.potencia) : '',
-        tab === 'motos_e' ? normalizeGroupValue(item?.tipo_bateria) : '',
-        tab === 'motos_e' ? normalizeGroupValue(item?.bateria) : '',
-      ].join('||')
-    }
-    return [
-      normalizeGroupValue(item?.marca),
-      normalizeGroupValue(item?.producto),
-      normalizeGroupValue(item?.tipo),
-      normalizeGroupValue(item?.ano),
-      normalizeGroupValue(isAccessoryRow(item) ? '' : item?.color),
-      normalizeGroupValue(isAccessoryRow(item) ? item?.talla : ''),
-      normalizeGroupValue(item?.cilindrada),
-      normalizeGroupValue(item?.motor),
-      normalizeGroupValue(item?.costo ?? item?.precio),
-    ].join('||')
-  }
-  const groupedItems = (() => {
+
+  const buildGroupKey = (item, groupColumns) => groupColumns
+    .map((columnId) => {
+      if (columnId === 'punto_venta') {
+        return normalizeGroupValue(item?.punto_venta_id ?? item?.punto_venta_nombre)
+      }
+      return normalizeGroupValue(item?.[GROUP_FIELD_BY_COLUMN(tab)[columnId]])
+    })
+    .join('||')
+
+  const groupInventoryRows = (rows, groupColumns) => {
     const grouped = new Map()
-    for (const row of items) {
-      const key = buildGroupKey(row)
+    for (const row of rows) {
+      const key = buildGroupKey(row, groupColumns)
       const existing = grouped.get(key)
       if (existing) {
-        if (existing.color !== row?.color) existing.color = 'Varios'
-        if (isMotoTab && existing.ano !== row?.ano) existing.ano = 'Varios'
+        for (const columnId of Object.keys(GROUP_FIELD_BY_COLUMN(tab))) {
+          if (groupColumns.includes(columnId)) continue
+          const field = GROUP_FIELD_BY_COLUMN(tab)[columnId]
+          if (field === 'punto_venta' || existing[field] === 'Varios') continue
+          if (normalizeGroupValue(existing[field]) !== normalizeGroupValue(row?.[field])) {
+            existing[field] = 'Varios'
+          }
+        }
         existing.cantidad_libre += Number(row?.cantidad_libre || 0)
         existing.cantidad_reservada += Number(row?.cantidad_reservada || 0)
         existing.cantidad_vendida += Number(row?.cantidad_vendida || 0)
@@ -107,19 +140,49 @@ export default function UbicacionInventario() {
       })
     }
     return [...grouped.values()]
-  })()
-  const sortedItems = [...groupedItems].sort((a, b) => {
-    if (sortField === 'qty') {
-      return sortDirection === 'asc'
-        ? Number(a?.cantidad_libre || 0) - Number(b?.cantidad_libre || 0)
-        : Number(b?.cantidad_libre || 0) - Number(a?.cantidad_libre || 0)
-    }
-    const left = getItemName(a).toLocaleLowerCase('es')
-    const right = getItemName(b).toLocaleLowerCase('es')
-    if (left === right) return 0
-    if (sortDirection === 'desc') return left < right ? 1 : -1
-    return left > right ? 1 : -1
-  })
+  }
+
+  const sortInventoryRows = (rows, field, direction, sortColumns = []) => {
+    const list = [...rows]
+    list.sort((a, b) => {
+      if (field === 'qty') {
+        return direction === 'asc'
+          ? Number(a?.cantidad_libre || 0) - Number(b?.cantidad_libre || 0)
+          : Number(b?.cantidad_libre || 0) - Number(a?.cantidad_libre || 0)
+      }
+      if (sortColumns.length) {
+        const leftKey = buildGroupKey(a, sortColumns)
+        const rightKey = buildGroupKey(b, sortColumns)
+        if (leftKey !== rightKey) {
+          return direction === 'desc' ? (leftKey < rightKey ? 1 : -1) : (leftKey > rightKey ? 1 : -1)
+        }
+      }
+      const left = getItemName(a).toLocaleLowerCase('es')
+      const right = getItemName(b).toLocaleLowerCase('es')
+      if (left === right) return 0
+      if (direction === 'desc') return left < right ? 1 : -1
+      return left > right ? 1 : -1
+    })
+    return list
+  }
+
+  const gridColumns = getProductGridColumns(tab, { formatBs, includeWarehouse: false })
+  const defaultDetailColumnIds = gridColumns.map((column) => column.id)
+  const defaultFilterColumnIds = defaultDetailColumnIds.filter((id) => !(FILTER_DEFAULT_EXCLUDED[tab] || []).includes(id))
+  const activeDetailColumnIds = (
+    detailColumnsByTab[tab]?.filter((id) => defaultDetailColumnIds.includes(id))?.length
+      ? defaultDetailColumnIds.filter((id) => detailColumnsByTab[tab].includes(id))
+      : defaultFilterColumnIds
+  )
+  const mainGroupColumns = activeDetailColumnIds.filter((columnId) => GROUP_FIELD_BY_COLUMN(tab)[columnId])
+  const simpleGroupColumns = SIMPLE_GROUP_COLUMNS[tab] || []
+
+  const groupedSimpleItems = groupInventoryRows(items, simpleGroupColumns)
+  const groupedDisplayedItems = groupInventoryRows(items, mainGroupColumns)
+  const sortedSimpleItems = sortInventoryRows(groupedSimpleItems, sortField, sortDirection)
+  const sortedDisplayedItems = sortInventoryRows(groupedDisplayedItems, sortField, sortDirection, mainGroupColumns)
+  const sortedItems = detailedView ? sortedDisplayedItems : sortedSimpleItems
+
   const listTotals = sortedItems.reduce((acc, row) => {
     const qty = Number(row?.cantidad_libre || 0)
     const price = Number(row?.precio_venta ?? row?.precio_final ?? 0)
@@ -127,13 +190,6 @@ export default function UbicacionInventario() {
     acc.dinero += qty * price
     return acc
   }, { unidades: 0, dinero: 0 })
-  const gridColumns = getProductGridColumns(tab, { formatBs, includeWarehouse: false })
-  const defaultDetailColumnIds = gridColumns.map((column) => column.id)
-  const activeDetailColumnIds = (
-    detailColumnsByTab[tab]?.filter((id) => defaultDetailColumnIds.includes(id))?.length
-      ? defaultDetailColumnIds.filter((id) => detailColumnsByTab[tab].includes(id))
-      : defaultDetailColumnIds
-  )
 
   const fetchByTab = async (currentTab, params = {}) => {
     if (currentTab === 'motos') return api.listarMotos({ token, ...params })

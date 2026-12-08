@@ -8,10 +8,10 @@ import { api } from '../../lib/apiClient'
 const NAV = [
   { to:'/',          label:'Dashboard',  icon:'▦',  roles:['SUPERVISOR','VENDEDOR'] },
   { to:'/inventario',label:'Inventario', icon:'📦', roles:['SUPERVISOR','VENDEDOR'] },
-  { to:'/asignar-productos', label:'Asignar productos', icon:'🧾', roles:['SUPERVISOR','VENDEDOR'] },
+  { to:'/asignar-productos', label:'Asignar productos', icon:'🧾', roles:['SUPERVISOR','VENDEDOR','CAJERO'] },
   { to:'/proformas', label:'Proformas',  icon:'📋', roles:['SUPERVISOR','VENDEDOR','CAJERO'] },
   { to:'/ventas',    label:'Ventas',     icon:'💰', roles:['SUPERVISOR','VENDEDOR','CAJERO'] },
-  { to:'/reportes',  label:'Reportes',   icon:'📊', roles:['SUPERVISOR','VENDEDOR','CAJERO'] },
+  { to:'/reportes',  label:'Reportes',   icon:'📊', roles:['SUPERVISOR','VENDEDOR'] },
   { to:'/manual',    label:'Manual',     icon:'📘', roles:['SUPERVISOR','VENDEDOR'] },
   { to:'/perfil',    label:'Mi Cuenta',  icon:'🔑', roles:['SUPERVISOR','VENDEDOR','CAJERO'] },
   { to:'/usuarios',  label:'Usuarios',   icon:'🔐', roles:['SUPERVISOR'] },

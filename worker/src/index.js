@@ -715,7 +715,7 @@ async function handleUsersUpdate(request, env, id) {
 async function handlePointsList(request, env) {
   const { admin, profile } = await requireAuth(request, env);
   try {
-    ensureAllowedRole(profile, [ROLES.SUPERVISOR, ROLES.VENDEDOR], 'No autorizado para consultar puntos de venta');
+    ensureAllowedRole(profile, [ROLES.SUPERVISOR, ROLES.VENDEDOR, ROLES.CAJERO], 'No autorizado para consultar puntos de venta');
   } catch (error) {
     return fail(error.message, 403);
   }
@@ -1162,7 +1162,7 @@ async function handleInventoryTransfer(request, env) {
 async function handleAssignmentsCreate(request, env) {
   const { admin, profile } = await requireAuth(request, env);
   try {
-    ensureAllowedRole(profile, [ROLES.SUPERVISOR, ROLES.VENDEDOR], 'No autorizado para crear asignaciones');
+    ensureAllowedRole(profile, [ROLES.SUPERVISOR, ROLES.VENDEDOR, ROLES.CAJERO], 'No autorizado para crear asignaciones');
   } catch (error) {
     return fail(error.message, 403);
   }
@@ -1328,7 +1328,6 @@ async function fetchAssignmentDetails(admin, asignacionId) {
 
 async function handleAssignmentsGet(request, env, code) {
   const { admin, profile } = await requireAuth(request, env);
-  if (profile.rol === ROLES.CAJERO) return fail('No autorizado para ver este ticket', 403);
   const codigo = decodeURIComponent(code || '').trim();
   if (!codigo) return fail('Codigo requerido');
 
@@ -1391,7 +1390,7 @@ async function handleAssignmentsGet(request, env, code) {
 async function handleAssignmentsList(request, env) {
   const { admin, profile } = await requireAuth(request, env);
   try {
-    ensureAllowedRole(profile, [ROLES.SUPERVISOR, ROLES.VENDEDOR], 'No autorizado para consultar asignaciones');
+    ensureAllowedRole(profile, [ROLES.SUPERVISOR, ROLES.VENDEDOR, ROLES.CAJERO], 'No autorizado para consultar asignaciones');
   } catch (error) {
     return fail(error.message, 403);
   }
